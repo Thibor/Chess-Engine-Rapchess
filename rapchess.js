@@ -1,104 +1,6 @@
-var version = '2026-11-02';
-var piecePawn = 0x01;
-var pieceKnight = 0x02;
-var pieceBishop = 0x03;
-var pieceRook = 0x04;
-var pieceQueen = 0x05;
-var pieceKing = 0x06;
-var colorBlack = 0x08;
-var colorWhite = 0x10;
-var moveflagPassing = 0x02 << 16;
-var moveflagCastleKing = 0x04 << 16;
-var moveflagCastleQueen = 0x08 << 16;
-var moveflagPromotion = 0xf0 << 16;
-var moveflagPromoteQueen = 0x10 << 16;
-var moveflagPromoteRook = 0x20 << 16;
-var moveflagPromoteBishop = 0x40 << 16;
-var moveflagPromoteKnight = 0x80 << 16;
-var maskCastle = moveflagCastleKing | moveflagCastleQueen;
-var maskColor = colorBlack | colorWhite;
-var g_countMove = 0;
-var g_captured = 0;
-var g_hash = 0;
-var g_baseEval = 0;
-var g_castleRights = 0xf; //&1 = wk, &2 = wq, &4 = bk, &8 = bq
-var g_depth = 0;
-var adjInsufficient = false;
-var g_passing = 65;
-var g_move50 = 0;
-var g_moveNumber = 0;
-var g_totalNodes = 0;
-var g_startTime = 0;
-var g_inCheck = false;
-var g_depthout = 0;
-var g_timeout = 0;
-var g_nodeout = 0;
-var g_pv = '';
-var g_stop = false;
-var g_scoreFm = '';
-var g_lastCastle = 0;
-var g_phase = 32;
-var undoStack = [];
-var undoIndex = 0;
-var g_board = new Array(65);
-var g_hashBoard = new Array(65);
-var g_pieceIndex = new Array(256);
-var g_pieceList = new Array(2 * 8 * 16);
-var g_pieceCount = new Array(2 * 8);
-var g_destiny = new Array(8);
-var whiteTurn = 1;
-var colorEnemy = colorBlack;
-var colorUs = colorWhite;
-boardCastle = [
-	7, 15, 15, 15, 3, 15, 15, 11,
-	15, 15, 15, 15, 15, 15, 15, 15,
-	15, 15, 15, 15, 15, 15, 15, 15,
-	15, 15, 15, 15, 15, 15, 15, 15,
-	15, 15, 15, 15, 15, 15, 15, 15,
-	15, 15, 15, 15, 15, 15, 15, 15,
-	15, 15, 15, 15, 15, 15, 15, 15,
-	13, 15, 15, 15, 12, 15, 15, 14];
-boardCheck = [
-	0, 0, 0, colorBlack | moveflagCastleQueen, colorBlack | maskCastle, colorBlack | moveflagCastleKing, 0, 0,
-	0, 0, 0, 0, 0, 0, 0, 0,
-	0, 0, 0, 0, 0, 0, 0, 0,
-	0, 0, 0, 0, 0, 0, 0, 0,
-	0, 0, 0, 0, 0, 0, 0, 0,
-	0, 0, 0, 0, 0, 0, 0, 0,
-	0, 0, 0, 0, 0, 0, 0, 0,
-	0, 0, 0, colorWhite | moveflagCastleQueen, colorWhite | maskCastle, colorWhite | moveflagCastleKing, 0, 0];
-boardPromotion = [
-	1, 1, 1, 1, 1, 1, 1, 1,
-	0, 0, 0, 0, 0, 0, 0, 0,
-	0, 0, 0, 0, 0, 0, 0, 0,
-	0, 0, 0, 0, 0, 0, 0, 0,
-	0, 0, 0, 0, 0, 0, 0, 0,
-	0, 0, 0, 0, 0, 0, 0, 0,
-	0, 0, 0, 0, 0, 0, 0, 0,
-	1, 1, 1, 1, 1, 1, 1, 1];
-boardOutpost = [
-	0, 0, 0, 0, 0, 0, 0, 0,
-	0, 0, 0, 0, 0, 0, 0, 0,
-	0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10,
-	0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18,
-	0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18,
-	0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08,
-	0, 0, 0, 0, 0, 0, 0, 0,
-	0, 0, 0, 0, 0, 0, 0, 0];
-var adjOutpost = [0, 8, 32, 16, 4, 2, 0];
-var tmpCenter = [[4, 2], [8, 8], [4, 8], [-8, 8], [8, 0xf], [-8, 8]];
-var tmpMaterial = [[171, 240], [764, 848], [826, 891], [1282, 1373], [2526, 2646], [0xffff, 0xffff]];
-var tmpPassed = [[5, 7], [5, 14], [31, 38], [73, 73], [166, 166], [252, 252]];
-var tmpMobility = [[],
-[[-75, -76], [-57, -54], [-9, -28], [-2, -10], [6, 5], [14, 12], [22, 26], [29, 29], [36, 29]],//knight
-[[-48, -59], [-20, -23], [16, -3], [26, 13], [38, 24], [51, 42], [55, 54], [63, 57], [63, 65], [68, 73], [81, 78], [81, 86], [91, 88], [98, 97]],//bishop
-[[-58, -76], [-27, -18], [-15, 28], [-10, 55], [-5, 69], [-2, 82], [9, 112], [16, 118], [30, 132], [29, 142], [32, 155], [38, 165], [46, 166], [48, 169], [58, 171]],//rook
-[[-39, -36], [-21, -15], [3, 8], [3, 18], [14, 34], [22, 54], [28, 61], [41, 73], [43, 79], [48, 92], [56, 94], [60, 104], [60, 113], [66, 120], [67, 123], [70, 126], [71, 133], [73, 136], [79, 140], [88, 143], [88, 148], [99, 166], [102, 170], [102, 175], [106, 184], [109, 191], [113, 206], [116, 212]],//queen
-[[90, 9], [80, 8], [70, 7], [60, 6], [50, 5], [40, 4], [30, 3], [20, 2], [10, 1]]];//king
-var arrMobility = [];
-var adjMobility = 0;
-var pieceValue = [];
-var optCenter = 0;
+// JSUCI version (jsuci.exe): communication through the global postMessage / onmessage, ES5 syntax.
+// Arena: Command = jsuci.exe, Parameters = raven-jsuci.js
+var INFINITE_LIMIT_MS = 30000; // jsuci does not deliver 'stop' during a search, so 'go infinite' is capped
 
 // ---------------------------------------------------------------- constants
 var MATE = 32000;
@@ -947,6 +849,7 @@ function uciCommand(line) {
   else if (sw(line, "isready")) out("readyok\n");
   else if (sw(line, "go")) parseGo(pos, line.slice(2));
   else if (sw(line, "position")) parsePosition(pos, line.slice(8));
+  else if (sw(line, "quit")) {/* jsuci exits the process by itself */}
 }
 init();
 initPst();
