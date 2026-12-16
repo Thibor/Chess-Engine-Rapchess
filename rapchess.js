@@ -1,4 +1,4 @@
-var version = '2020-04-02';
+var version = '2026-04-02';
 var piecePawn = 0x01;
 var pieceKnight = 0x02;
 var pieceBishop = 0x03;
