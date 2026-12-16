@@ -237,16 +237,6 @@ this.fieldS = xmo.d;
 this.Animate(xmo.s,xmo.d);
 }
 
-cChess.prototype.NewGame = function(){
-this.fieldS = -1;	
-//InitializeFromFen();
-this.Render();
-History.Clear();
-var file = $('#inEngine').val();
-var param = $('#inParam').val();
-Engine.Init(file,param);
-}
-
 cChess.prototype.Render = function(){
 this.RenderBoard();
 this.RenderPiece();
@@ -292,13 +282,13 @@ $('#f'+this.fieldS).addClass('hovered');
 }
 
 cChess.prototype.RenderPiece = function(){
-var rn = ['','p','n','b','r','q','k'];
+var rn = ['p','n','b','r','q','k'];
 for(var i = 0;i < 64;i++){
-	var piece = g_board[i];
-	var pr = piece & 0x7;
-	if(pr && pr < 7){
-		var pieceName = rn[pr];
-		pieceName += (piece & 0x8) ? 'b' : 'w';
+	var piece = pos.board[i];
+	var pt = getPieceType(piece);
+	if(pt < PT_NB){
+		var pieceName = rn[pt];
+		pieceName += (getPieceColor(piece) == BLACK) ? 'b' : 'w';
 		var p = $('<div>').attr('id','p'+i).data('number',i).addClass('piece '+pieceName).appendTo('#d'+i);
 	}
 }	
