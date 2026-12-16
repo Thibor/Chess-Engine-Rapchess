@@ -237,6 +237,20 @@ this.fieldS = xmo.d;
 this.Animate(xmo.s,xmo.d);
 }
 
+cChess.prototype.NewGame = function(){
+this.fieldS = -1;	
+this.Render();
+History.Clear();
+var file = $('#inEngine').val();
+var param = $('#inParam').val();
+Engine.Init(file,param);
+}
+
+cChess.prototype.Render = function(){
+this.RenderBoard();
+this.RenderPiece();
+}
+
 cChess.prototype.Render = function(){
 this.RenderBoard();
 this.RenderPiece();
