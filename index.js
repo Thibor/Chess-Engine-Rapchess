@@ -239,7 +239,7 @@ this.Animate(xmo.s,xmo.d);
 
 cChess.prototype.NewGame = function(){
 this.fieldS = -1;	
-InitializeFromFen();
+//InitializeFromFen();
 this.Render();
 History.Clear();
 var file = $('#inEngine').val();
