@@ -1,73 +1,52 @@
-function MakeSquare(row, column) {
-return (row << 3) | column;
+// ---------------------------------------------------------------- move helpers (based on rapchess.js)
+// Squares: 0 = a8 ... 63 = h1 (the same numbering as the engine and the board fields f0..f63).
+// Move: int32 from | to << 8 | promo << 16 (promo == PT_NB means no promotion).
+
+function FormatMove(m){
+return moveToStr(m);
 }
 
 function GenerateValidMoves(){
-var moveList = [];
-var am = GenerateAllMoves(whiteTurn);
-if(!g_inCheck)
-	for(var i = am.length - 1; i >= 0; i--){
-		var m = am[i];
-		MakeMove(m);
-		GenerateAllMoves(whiteTurn);
-		if(!g_inCheck)
-			moveList[moveList.length] = m;
-		UnmakeMove(m);
-	}
-return moveList;
+var list = new Int32Array(MAX_MOVE);
+var kingSq = pos.kingSq[pos.color === WHITE ? 0 : 1];
+var inCheck = isAttacked(pos, kingSq, pos.color ^ COLOR_MASK);
+var n = moveGen(pos, list, false, inCheck);
+var moves = [];
+var np = new Position();
+for(var i = 0; i < n; i++){
+	np.copyFrom(pos);
+	if(makeMove(np, list[i]))
+		moves.push(list[i]);
+}
+return moves;
 }
 
 function EmoToGmo(emo){
-var xmo = EmoToXmo(emo);
-return XmoToGmo(xmo);
-}
-
-function EmoToXmo(emo){
-var l='abcdefgh';
-var n='87654321';
-var a=emo.split('');
-var n1=l.indexOf(a[0]);
-var n2=n.indexOf(a[1]);
-var n3=l.indexOf(a[2]);
-var n4=n.indexOf(a[3]);
-var ns=(n2<<3) | n1;
-var nd=(n4<<3) | n3;
-return {s:ns,d:nd,p:emo.charAt(4)};
+if(!emo || emo.length < 4)return null;
+var move = strToMove(emo);
+var moves = GenerateValidMoves();
+for(var i = 0; i < moves.length; i++)
+	if(moves[i] == move)
+		return moves[i];
+return null;
 }
 
 function GmoToXmo(gmo){
-var ma=(gmo & 0xFF);
-var mb=(gmo >> 8) & 0xFF;
-var max=(ma & 0x7);
-var mbx=(mb & 0x7);
-var may=(ma >> 3);
-var mby=(mb >> 3);
-ma = may * 8 + max;
-mb = mby * 8 + mbx;
-return {s:ma,d:mb,p:'q'};
+return {s:moveFrom(gmo),d:moveTo(gmo),p:'q'};
 }
 
+// xmo = {s:from square, d:to square, p:promotion piece}; returns a legal move or null
 function XmoToGmo(xmo){
-var max = xmo.s & 7;
-var mbx = xmo.d & 7;
-var may = xmo.s >> 3;
-var mby = xmo.d >> 3;
-var sa = MakeSquare(may, max);
-var sb = MakeSquare(mby, mbx);
-var move = sa | (sb << 8);
-if(xmo.p){
-	if(xmo.p=='q') move=move | moveflagPromoteQueen;
-	else if(xmo.p=='r') move=move | moveflagPromoteRook;
-	else if(xmo.p=='b') move=move | moveflagPromoteBishop;
-	else move=move | moveflagPromoteKnight;
-}
+if(xmo.s < 0 || xmo.s > 63 || xmo.d < 0 || xmo.d > 63)return null;
+var promo = {'n':KNIGHT,'b':BISHOP,'r':ROOK,'q':QUEEN}[xmo.p];
+if(promo === undefined)promo = QUEEN;
 var moves = GenerateValidMoves();
 for(var i = 0; i < moves.length; i++){
-	if((move & 0xFFFF)==(moves[i] & 0xFFFF))
-		if(moves[i] & moveflagPromotion){
-			if((move & 0xF0FFFF) == (moves[i] & 0xF0FFFF))
-				return moves[i];
-		}else return moves[i];
+	var m = moves[i];
+	if(moveFrom(m) != xmo.s || moveTo(m) != xmo.d)continue;
+	var mp = movePromo(m);
+	if(mp == PT_NB || mp == promo)
+		return m;
 }
 return null;
 }
@@ -198,15 +177,27 @@ this.engine = null;
 
 function cChess(){
 this.fieldS = -1;
+this.animating = false;
 }
 
 cChess.prototype.AfterAnimation=function(){
+this.animating = false;
 this.Render();
-if(!whiteTurn)
+if(GenerateValidMoves().length == 0){
+	var kingSq = pos.kingSq[pos.color === WHITE ? 0 : 1];
+	var inCheck = isAttacked(pos, kingSq, pos.color ^ COLOR_MASK);
+	if(inCheck)
+		$('#output').text('Checkmate - ' + (pos.color === WHITE ? 'black' : 'white') + ' wins');
+	else
+		$('#output').text('Stalemate');
+	return;
+}
+if(pos.color === BLACK)
 	Engine.DoMove();
 }
 
 cChess.prototype.Animate = function(isou,ides){
+this.animating = true;
 $('.field').removeClass('hovered');
 $('#f'+this.fieldS).addClass('hovered');
 var fs = $('#f'+isou).position();
@@ -224,31 +215,32 @@ $('#p'+isou).animate({'left':delx,'top':dely},{
 
 cChess.prototype.DoEngineMove=function(emo){
 var gmo = EmoToGmo(emo);
-if(!gmo)return false;
+if(!gmo){
+	$('#output').text('Illegal engine move: ' + emo);
+	return false;
+}
 this.DoMove(gmo);
 return true;
 }
 
 cChess.prototype.DoMove=function(gmo){
 History.Add(FormatMove(gmo));
-MakeMove(gmo);
+makeMove(pos,gmo);
 var xmo = GmoToXmo(gmo);	
 this.fieldS = xmo.d;
 this.Animate(xmo.s,xmo.d);
 }
 
 cChess.prototype.NewGame = function(){
-this.fieldS = -1;	
+$('.piece').stop(true);
+this.animating = false;
+this.fieldS = -1;
+setFen(pos,START_FEN);
 this.Render();
 History.Clear();
 var file = $('#inEngine').val();
 var param = $('#inParam').val();
 Engine.Init(file,param);
-}
-
-cChess.prototype.Render = function(){
-this.RenderBoard();
-this.RenderPiece();
 }
 
 cChess.prototype.Render = function(){
@@ -320,8 +312,9 @@ $('.piece').click(function(){
 }
 
 cChess.prototype.SetSelected=function(i){
-var xmo = {s:this.fieldS,d:i,p:'q'};
-var gmo = XmoToGmo(xmo);
+var gmo = null;
+if(pos.color === WHITE && !this.animating)
+	gmo = XmoToGmo({s:this.fieldS,d:i,p:'q'});
 if(gmo){
 	$('#p'+this.fieldS).data('number',i);
 	this.DoMove(gmo);
